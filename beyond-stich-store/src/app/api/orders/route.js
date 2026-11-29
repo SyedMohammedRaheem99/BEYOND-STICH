@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import connectDB from '@/lib/mongodb';
@@ -187,17 +187,25 @@ export async function POST(request) {
       }
     }
 
-    // Fire-and-forget so email latency never blocks the response, but log
-    // failures — a silently broken key means no confirmations at all.
+    // Scheduled with after(): on a serverless platform the function is frozen
+    // the moment the response is returned, which killed these sends mid-SMTP
+    // handshake and logged them as "Greeting never received" or left them
+    // "pending". after() hands the promise to waitUntil, so the invocation
+    // stays alive until the mail is actually away. Still off the response
+    // path, so the customer never waits on SMTP.
     if (order.email) {
-      sendOrderConfirmation(order).catch((err) =>
-        console.error('[orders] confirmation email failed', order.orderNumber, err)
+      after(() =>
+        sendOrderConfirmation(order).catch((err) =>
+          console.error('[orders] confirmation email failed', order.orderNumber, err)
+        )
       );
     }
     // Tell the owner an order arrived; otherwise they only find out by
     // opening the admin panel and looking.
-    sendNewOrderAlert(order).catch((err) =>
-      console.error('[orders] admin alert failed', order.orderNumber, err)
+    after(() =>
+      sendNewOrderAlert(order).catch((err) =>
+        console.error('[orders] admin alert failed', order.orderNumber, err)
+      )
     );
 
     return NextResponse.json({

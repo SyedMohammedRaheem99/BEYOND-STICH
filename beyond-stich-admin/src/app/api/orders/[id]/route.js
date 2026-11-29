@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import Order from '@/lib/models/Order';
 // Imported for its side effect: .populate('user') needs the User schema
@@ -188,8 +188,10 @@ export async function PUT(request, { params }) {
 
     // Send shipping email when status changes to shipped
     if (allowedUpdates.orderStatus === 'shipped') {
-      sendShippingUpdate(order).catch((e) =>
-        console.error('[orders] shipping email failed', order.orderNumber, e)
+      after(() =>
+        sendShippingUpdate(order).catch((e) =>
+          console.error('[orders] shipping email failed', order.orderNumber, e)
+        )
       );
     }
 
@@ -197,8 +199,10 @@ export async function PUT(request, { params }) {
     // silently — the order simply vanished from their account with no
     // explanation, which turns into a support message every time.
     if (allowedUpdates.orderStatus === 'cancelled') {
-      sendOrderCancelled(order).catch((e) =>
-        console.error('[orders] cancellation email failed', order.orderNumber, e)
+      after(() =>
+        sendOrderCancelled(order).catch((e) =>
+          console.error('[orders] cancellation email failed', order.orderNumber, e)
+        )
       );
     }
 
@@ -207,15 +211,19 @@ export async function PUT(request, { params }) {
     // nothing was ever sent — so the only way to learn the decision was to
     // ask.
     if (['approved', 'rejected', 'completed'].includes(body.returnStatus)) {
-      sendReturnUpdate(order, body.returnStatus).catch((e) =>
-        console.error('[orders] return email failed', order.orderNumber, e)
+      after(() =>
+        sendReturnUpdate(order, body.returnStatus).catch((e) =>
+          console.error('[orders] return email failed', order.orderNumber, e)
+        )
       );
     }
 
     // Send refund email when refund is processed
     if (allowedUpdates.refundStatus === 'processed') {
-      sendRefundEmail(order).catch((e) =>
-        console.error('[orders] refund email failed', order.orderNumber, e)
+      after(() =>
+        sendRefundEmail(order).catch((e) =>
+          console.error('[orders] refund email failed', order.orderNumber, e)
+        )
       );
     }
 

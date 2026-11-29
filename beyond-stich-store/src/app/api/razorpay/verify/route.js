@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import crypto from 'node:crypto';
 import connectDB from '@/lib/mongodb';
 import Order from '@/lib/models/Order';
@@ -195,12 +195,16 @@ export async function POST(request) {
     // customer who has already paid, but log failures: a silently broken
     // transport means no confirmations at all.
     if (order.email) {
-      sendOrderConfirmation(order).catch((err) =>
-        console.error('[razorpay/verify] confirmation email failed', order.orderNumber, err)
+      after(() =>
+        sendOrderConfirmation(order).catch((err) =>
+          console.error('[razorpay/verify] confirmation email failed', order.orderNumber, err)
+        )
       );
     }
-    sendNewOrderAlert(order).catch((err) =>
-      console.error('[razorpay/verify] admin alert failed', order.orderNumber, err)
+    after(() =>
+      sendNewOrderAlert(order).catch((err) =>
+        console.error('[razorpay/verify] admin alert failed', order.orderNumber, err)
+      )
     );
 
     return NextResponse.json({

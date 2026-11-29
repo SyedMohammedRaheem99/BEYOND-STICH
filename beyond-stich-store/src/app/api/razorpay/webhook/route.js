@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import crypto from 'node:crypto';
 import connectDB from '@/lib/mongodb';
 import Order from '@/lib/models/Order';
@@ -157,12 +157,16 @@ export async function POST(request) {
     }
 
     if (order.email) {
-      sendOrderConfirmation(order).catch((e) =>
-        console.error('[razorpay/webhook] confirmation email failed', order.orderNumber, e)
+      after(() =>
+        sendOrderConfirmation(order).catch((e) =>
+          console.error('[razorpay/webhook] confirmation email failed', order.orderNumber, e)
+        )
       );
     }
-    sendNewOrderAlert(order).catch((e) =>
-      console.error('[razorpay/webhook] admin alert failed', order.orderNumber, e)
+    after(() =>
+      sendNewOrderAlert(order).catch((e) =>
+        console.error('[razorpay/webhook] admin alert failed', order.orderNumber, e)
+      )
     );
 
     console.log('[razorpay/webhook] recovered order', order.orderNumber, 'from', paymentId);

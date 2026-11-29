@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import crypto from 'crypto';
 import connectDB from '@/lib/mongodb';
 import User from '@/lib/models/User';
@@ -44,7 +44,15 @@ export async function POST(request) {
     const resetUrl = `${baseUrl}/reset-password/${resetToken}`;
 
     // Send email (fire-and-forget)
-    sendPasswordReset(email, resetUrl).catch(() => {});
+    // Scheduled with after(): a serverless function is frozen as soon as the
+    // response is returned, which killed this send mid-SMTP handshake. The
+    // promise now goes to waitUntil so the invocation stays alive until the
+    // mail is away — reset links were failing silently before this.
+    after(() =>
+      sendPasswordReset(email, resetUrl).catch((err) =>
+        console.error('[forgot-password] reset email failed', err)
+      )
+    );
 
     return NextResponse.json({ message: 'If an account exists, a reset link has been sent.' });
   } catch (error) {
