@@ -310,6 +310,7 @@ export default function AdminProducts() {
       {showForm && (
         <ProductFormModal
           product={editProduct}
+          segmentNames={segmentNames}
           onClose={() => { setShowForm(false); setEditProduct(null); }}
           onSubmit={handleFormSubmit}
         />
@@ -320,7 +321,16 @@ export default function AdminProducts() {
 
 // ─── Product Form Modal ───────────────────────────────────────
 
-function ProductFormModal({ product, onClose, onSubmit }) {
+/**
+ * `segmentNames` is passed in rather than read from a module constant: the
+ * worlds live in the segments collection now, so a newly added one has to
+ * appear in this dropdown without a code change.
+ *
+ * It must come through as a prop — the fetched list lives in AdminProducts,
+ * and referencing it directly from here is a ReferenceError that only fires
+ * when the modal opens, so the page looks fine until someone clicks Add.
+ */
+function ProductFormModal({ product, segmentNames = FALLBACK_SEGMENTS, onClose, onSubmit }) {
   const [form, setForm] = useState({
     name: product?.name || '',
     productType: product?.productType || '',
