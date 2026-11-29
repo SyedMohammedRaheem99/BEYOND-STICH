@@ -5,6 +5,27 @@ import { getAdminFromRequest } from '@/lib/auth';
 
 const ZONES = ['local', 'nearby', 'rest'];
 
+/**
+ * A Mongoose ValidationError means the submitted values are wrong, not that
+ * the server broke — so it belongs in a 400 carrying the field message.
+ *
+ * Reporting it as a bare 500 "Failed to add delivery area" is how a stale
+ * enum on the model stayed invisible: the admin showed a generic failure
+ * while the real reason ("`rest` is not a valid enum value") sat only in the
+ * server log, which nobody reads while clicking Save.
+ */
+function failed(error, fallback) {
+  if (error?.name === 'ValidationError') {
+    const first = Object.values(error.errors || {})[0];
+    return NextResponse.json(
+      { error: first?.message || 'Some values are not valid' },
+      { status: 400 }
+    );
+  }
+  return NextResponse.json({ error: fallback }, { status: 500 });
+}
+
+
 /** Shared validation. Returns an error string, or null. */
 function validate(body, { partial = false } = {}) {
   const need = (k) => !partial || body[k] !== undefined;
@@ -87,6 +108,6 @@ export async function POST(request) {
     return NextResponse.json({ zone }, { status: 201 });
   } catch (error) {
     console.error('[delivery] POST error:', error);
-    return NextResponse.json({ error: 'Failed to add delivery area' }, { status: 500 });
+    return failed(error, 'Failed to add delivery area');
   }
 }

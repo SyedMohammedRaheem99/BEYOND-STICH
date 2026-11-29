@@ -81,6 +81,13 @@ export async function PUT(request, { params }) {
     return NextResponse.json({ zone });
   } catch (error) {
     console.error('[delivery] PUT error:', error);
+    if (error?.name === 'ValidationError') {
+      const first = Object.values(error.errors || {})[0];
+      return NextResponse.json(
+        { error: first?.message || 'Some values are not valid' },
+        { status: 400 }
+      );
+    }
     return NextResponse.json({ error: 'Failed to update delivery area' }, { status: 500 });
   }
 }

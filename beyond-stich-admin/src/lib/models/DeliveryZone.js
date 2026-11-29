@@ -41,10 +41,24 @@ const DeliveryZoneSchema = new mongoose.Schema(
 
     state: { type: String, default: '', trim: true },
 
+    /**
+     * Delivery tier. These three values are the contract shared with
+     * lib/serviceability.js (ZONE_DAYS/ZONE_LABELS), the admin's tier
+     * dropdown and the API's validator.
+     *
+     * The enum used to read ['local','metro','tier1','tier2','remote'] —
+     * left over from an earlier design and never updated. Everything else
+     * had moved to local/nearby/rest, so saving any area that was not
+     * 'local' threw a ValidationError the API reported as a bare
+     * "Failed to add delivery area". 'local' passing was a coincidence.
+     *
+     * Default is the slowest tier on purpose: over-promising a delivery
+     * date costs more than under-promising it.
+     */
     zone: {
       type: String,
-      enum: ['local', 'metro', 'tier1', 'tier2', 'remote'],
-      default: 'tier2',
+      enum: ['local', 'nearby', 'rest'],
+      default: 'rest',
     },
 
     // Null means "use the zone default" (see lib/serviceability.js).
