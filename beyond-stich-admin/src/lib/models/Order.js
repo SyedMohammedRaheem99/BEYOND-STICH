@@ -71,6 +71,17 @@ const OrderSchema = new mongoose.Schema(
       resolvedAt: { type: Date, default: null },
     },
     deliveredAt: { type: Date, default: null },
+
+    /**
+     * Set the first time the browser pushes the GA4 `purchase` event for this
+     * order, so a refresh, a second tab, or opening the confirmation on
+     * another device cannot count the same revenue twice.
+     *
+     * Claimed with a conditional findOneAndUpdate rather than read-then-write:
+     * two tabs loading the confirmation at the same moment would both pass a
+     * plain `if (!purchaseTracked)` check before either had written.
+     */
+    purchaseTracked: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

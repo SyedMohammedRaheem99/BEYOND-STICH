@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { useCartStore } from '@/lib/store';
+import { trackPurchase } from '@/lib/analytics';
 import styles from './page.module.css';
 
 function CheckoutSuccessContent() {
@@ -38,6 +39,39 @@ function CheckoutSuccessContent() {
       setHasCleared(true);
     }
   }, [orderId, router, clearCart, hasCleared]);
+
+  /**
+   * Report the sale — from the server, once.
+   *
+   * The server decides both the figures and whether this order has already
+   * been counted, in one atomic claim. A refresh, a second tab, or opening
+   * the confirmation on another device all lose the claim and push nothing,
+   * so revenue can never be banked twice. It also refuses to report an order
+   * that is not actually a completed sale: prepaid must be verified-and-paid,
+   * COD must not be cancelled or returned.
+   */
+  useEffect(() => {
+    if (!orderId) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/orders/${encodeURIComponent(orderId)}/purchase-event`,
+          { method: 'POST' }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!cancelled && data.tracked) {
+          trackPurchase(data.purchase, data.extra);
+        }
+      } catch {
+        // A missed analytics event must never disturb the confirmation page.
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [orderId]);
 
   if (!orderId) return null;
 

@@ -6,7 +6,7 @@ import { getSegments } from '@/lib/segments';
 import OrganizationSchema from '@/components/seo/OrganizationSchema';
 import LocalBusinessSchema from '@/components/seo/LocalBusinessSchema';
 import WebSiteSchema from '@/components/seo/WebSiteSchema';
-import AnalyticsScripts from '@/components/analytics/AnalyticsScripts';
+import { GoogleTagManager } from '@next/third-parties/google';
 
 // Self-hosted, optimized fonts. Exposed as CSS variables consumed by the
 // design tokens in globals.css (--font-display / --font-body). Using next/font
@@ -84,7 +84,14 @@ export default async function RootLayout({ children }) {
         <LocalBusinessSchema />
         <WebSiteSchema />
         {/* Renders nothing unless a measurement ID is configured. */}
-        <AnalyticsScripts />
+        {/* GA4, the Meta Pixel and Clarity are configured inside the GTM
+            container, so no measurement id, pixel id, gtag.js or fbq base
+            code belongs in this repo — adding one would double count.
+            The admin is a separate app on its own domain, so admin traffic
+            can never reach this container. */}
+        {process.env.NEXT_PUBLIC_GTM_ID && (
+          <GoogleTagManager gtmId={process.env.NEXT_PUBLIC_GTM_ID} />
+        )}
         <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
         <ClientLayout segments={segments}>{children}</ClientLayout>
       </body>

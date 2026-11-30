@@ -7,7 +7,7 @@ import { SEGMENTS } from '@/lib/constants';
 import ProductCard from '@/components/product/ProductCard';
 import Skeleton from '@/components/ui/Skeleton';
 import ShopBanner from '@/components/home/ShopBanner';
-import { trackSearch } from '@/lib/analytics';
+import { trackSearch, trackViewItemList } from '@/lib/analytics';
 import styles from './page.module.css';
 
 const SORT_OPTIONS = [
@@ -111,6 +111,18 @@ function ShopContent({ initialProducts, banners, segments = [] }) {
         p.segment.toLowerCase().includes(q)
     );
   })();
+
+  // One list impression per settled result set. Debounced because the array
+  // is rebuilt on every keystroke and segment click, and GA4 should see the
+  // grid the shopper actually looked at — not each intermediate state.
+  useEffect(() => {
+    if (!filteredProducts.length) return;
+    const t = setTimeout(() => {
+      const list = activeSegment === 'ALL' ? 'Shop — All Drops' : `Shop — ${activeSegment}`;
+      trackViewItemList(filteredProducts.slice(0, 24), list);
+    }, 700);
+    return () => clearTimeout(t);
+  }, [filteredProducts, activeSegment]);
 
   const resetAll = () => {
     setActiveSegment('ALL');

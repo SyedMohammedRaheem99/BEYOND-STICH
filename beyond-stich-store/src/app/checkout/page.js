@@ -9,7 +9,8 @@ import { useCartStore } from '@/lib/store';
 import {
   trackBeginCheckout,
   trackAddPaymentInfo,
-  trackPurchase,
+  trackAddShippingInfo,
+  trackPaymentFailed,
 } from '@/lib/analytics';
 import styles from './page.module.css';
 import Image from 'next/image';
@@ -241,6 +242,9 @@ export default function CheckoutPage() {
     try {
       localStorage.setItem(ADDRESS_KEY, JSON.stringify(formData));
     } catch {}
+    // The address passed validation, so this is a real step forward — not
+    // merely the customer reaching the form.
+    trackAddShippingInfo(items, total, 'standard');
     setStep(STEPS.SUMMARY);
   };
 
@@ -290,19 +294,10 @@ export default function CheckoutPage() {
     };
     try { sessionStorage.setItem(ORDER_KEY, JSON.stringify(order)); } catch {}
 
-    // Fired here rather than on the success page: that page can be
-    // refreshed or shared, which would count the same order twice. The
-    // server's figures are used so the revenue reported matches what was
-    // charged, and orderNumber lets both providers dedupe.
-    trackPurchase(
-      {
-        orderNumber: dbOrder.orderNumber,
-        total: dbOrder.total ?? total,
-        shipping: dbOrder.shipping ?? shipping,
-        couponCode: dbOrder.couponCode ?? coupon?.code,
-      },
-      items
-    );
+    // `purchase` is NOT fired here. It is claimed once, atomically, by the
+    // confirmation page from /api/orders/[orderNumber]/purchase-event, which
+    // also refuses orders that are not yet a completed sale. Firing on this
+    // path would report a prepaid order before its signature was verified.
 
     router.push(`/checkout/success?orderId=${dbOrder.orderNumber}`);
   };
@@ -471,6 +466,7 @@ export default function CheckoutPage() {
       // A declined card fires this instead of `handler`, so without it the
       // customer would sit on the processing screen with no explanation.
       razorpay.on('payment.failed', (response) => {
+        trackPaymentFailed(total, response?.error?.description || response?.error?.reason);
         setOrderError(
           response?.error?.description ||
             'Payment failed. No money was taken — please try again or choose Cash on Delivery.'

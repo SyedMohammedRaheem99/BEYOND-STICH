@@ -12,7 +12,6 @@ import AnnouncementBar from '@/components/layout/AnnouncementBar';
 import WhatsAppWidget from '@/components/ui/WhatsAppWidget';
 import CustomCursor from '@/components/ui/CustomCursor';
 import StoreHydration from '@/components/layout/StoreHydration';
-import PageViewTracker from '@/components/analytics/PageViewTracker';
 
 export default function ClientLayout({ children, segments = [] }) {
   useEffect(() => {
@@ -30,7 +29,9 @@ export default function ClientLayout({ children, segments = [] }) {
         <StoreHydration />
         {/* useSearchParams needs a Suspense boundary in the App Router. */}
         <Suspense fallback={null}>
-          <PageViewTracker />
+          {/* No manual page_view: GTM fires it from a History Change
+              trigger with GA4 enhanced measurement. Pushing our own as well
+              would count every client-side navigation twice. */}
         </Suspense>
         <a href="#main-content" className="skip-link">
           Skip to content
