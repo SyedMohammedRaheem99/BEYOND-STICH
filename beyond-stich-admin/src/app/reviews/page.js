@@ -553,6 +553,17 @@ export default function AdminReviews() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirm)}
+        title={confirm?.title}
+        message={confirm?.message}
+        effects={confirm?.effects || []}
+        danger={confirm?.danger}
+        confirmLabel={confirm?.confirmLabel}
+        onConfirm={async () => { await confirm?.run?.(); setConfirm(null); }}
+        onCancel={() => setConfirm(null)}
+      />
     </div>
   );
 }
@@ -581,17 +592,6 @@ function RField({ label, hint, children }) {
       <label style={{ color: '#888', fontSize: '11px', letterSpacing: '0.06em' }}>{label}</label>
       {children}
       {hint && <span style={{ color: '#666', fontSize: '11px', lineHeight: 1.5 }}>{hint}</span>}
-      <ConfirmDialog
-        open={Boolean(confirm)}
-        title={confirm?.title}
-        message={confirm?.message}
-        effects={confirm?.effects || []}
-        danger={confirm?.danger}
-        confirmLabel={confirm?.confirmLabel}
-        onConfirm={async () => { await confirm?.run?.(); setConfirm(null); }}
-        onCancel={() => setConfirm(null)}
-      />
-
     </div>
   );
 }
