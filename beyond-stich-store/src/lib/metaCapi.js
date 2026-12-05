@@ -30,8 +30,13 @@ const PIXEL_ID = process.env.META_PIXEL_ID || '1475439291199046';
  * Pinned deliberately. Meta supports a version for roughly two years and
  * changes behaviour between them, so an unpinned call can start failing on
  * their release schedule rather than ours. Bump it on purpose.
+ *
+ * Checked against Meta's changelog on 2026-12-05: v27.0 is current
+ * (released 2026-11-04). The previous pin here, v21.0, expires on
+ * 2027-01-21 — seven weeks out — after which every Purchase would have
+ * silently started failing.
  */
-const GRAPH_VERSION = process.env.META_GRAPH_VERSION || 'v21.0';
+const GRAPH_VERSION = process.env.META_GRAPH_VERSION || 'v27.0';
 
 /**
  * Overridable so the payload can be asserted against a local mock in tests.

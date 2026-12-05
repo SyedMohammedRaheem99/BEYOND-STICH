@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useState, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import PasswordInput from '@/components/ui/PasswordInput';
 import { trackSignUp } from '@/lib/analytics';
 import { resolveAfterSignIn } from '@/lib/authRedirect';
+import BotGuard, { HONEYPOT_FIELD } from '@/components/ui/BotGuard';
 import styles from '../login/page.module.css';
 
 function RegisterForm() {
@@ -19,6 +20,9 @@ function RegisterForm() {
   const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  // Proof-of-human, posted with the form and checked on the server.
+  const [botToken, setBotToken] = useState('');
+  const honeypot = useRef(null);
 
   const update = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
 
@@ -46,6 +50,8 @@ function RegisterForm() {
           name: form.name,
           email: form.email,
           password: form.password,
+          turnstileToken: botToken,
+          [HONEYPOT_FIELD]: honeypot.current?.value || '',
         }),
       });
 
@@ -143,6 +149,8 @@ function RegisterForm() {
               autoComplete="new-password"
             />
           </div>
+
+          <BotGuard onToken={setBotToken} honeypotRef={honeypot} />
 
           <button type="submit" className={styles.submitBtn} disabled={loading}>
             {loading ? 'CREATING ACCOUNT...' : 'CREATE ACCOUNT'}

@@ -3,12 +3,14 @@ import bcrypt from 'bcryptjs';
 import connectDB from '@/lib/mongodb';
 import User from '@/lib/models/User';
 import { rateLimit, clientKey, tooManyRequests } from '@/lib/rateLimit';
+import { botCheck } from '@/lib/turnstile';
 import { issueOtp } from '@/lib/otp';
 import { sendVerificationOtp } from '@/lib/email';
 
 export async function POST(request) {
   try {
-    const { name, email, password } = await request.json();
+    const body = await request.json();
+    const { name, email, password } = body;
 
     if (
       typeof name !== 'string' ||
@@ -17,6 +19,17 @@ export async function POST(request) {
       !name || !email || !password
     ) {
       return NextResponse.json({ error: 'Name, email and password are required' }, { status: 400 });
+    }
+
+    // Refuse bots before any email leaves the building. A scraped address
+    // that receives an unsolicited code is a spam complaint against our
+    // domain, which costs real customers their deliverability.
+    const bot = await botCheck(request, body);
+    if (bot) {
+      console.warn('[register] blocked bot signal:', bot);
+      // Same shape a human gets, so a bot learns nothing about which
+      // signal caught it.
+      return NextResponse.json({ message: 'Account created. Check your email for a verification code.', requiresVerification: true, emailSent: false });
     }
 
     const wait = rateLimit('register', clientKey(request), 5, 60 * 60 * 1000);

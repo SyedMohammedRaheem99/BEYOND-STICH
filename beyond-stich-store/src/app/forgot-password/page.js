@@ -1,13 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
+import BotGuard, { HONEYPOT_FIELD } from '@/components/ui/BotGuard';
 import styles from '../login/page.module.css';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
+  // Proof-of-human, posted with the form and checked on the server.
+  const [botToken, setBotToken] = useState('');
+  const honeypot = useRef(null);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
 
@@ -20,7 +24,11 @@ export default function ForgotPasswordPage() {
       const res = await fetch('/api/auth/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({
+          email,
+          turnstileToken: botToken,
+          [HONEYPOT_FIELD]: honeypot.current?.value || '',
+        }),
       });
 
       if (res.ok) {
@@ -70,7 +78,9 @@ export default function ForgotPasswordPage() {
               />
             </div>
 
-            <button type="submit" className={styles.submitBtn} disabled={loading}>
+            <BotGuard onToken={setBotToken} honeypotRef={honeypot} />
+
+          <button type="submit" className={styles.submitBtn} disabled={loading}>
               {loading ? 'SENDING...' : 'SEND RESET LINK'}
             </button>
           </form>

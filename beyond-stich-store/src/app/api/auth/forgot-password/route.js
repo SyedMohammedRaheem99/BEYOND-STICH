@@ -4,10 +4,12 @@ import connectDB from '@/lib/mongodb';
 import User from '@/lib/models/User';
 import { sendPasswordReset } from '@/lib/email';
 import { rateLimit, clientKey, tooManyRequests } from '@/lib/rateLimit';
+import { botCheck } from '@/lib/turnstile';
 
 export async function POST(request) {
   try {
-    const { email } = await request.json();
+    const body = await request.json();
+    const { email } = body;
 
     if (typeof email !== 'string' || !email) {
       return NextResponse.json({ error: 'Email is required' }, { status: 400 });
@@ -15,6 +17,17 @@ export async function POST(request) {
 
     // Without this, anyone can mail-bomb an address and burn our sending
     // domain's reputation. Limit per caller and per targeted address.
+    // Refuse bots before any email leaves the building. A scraped address
+    // that receives an unsolicited code is a spam complaint against our
+    // domain, which costs real customers their deliverability.
+    const bot = await botCheck(request, body);
+    if (bot) {
+      console.warn('[forgot-password] blocked bot signal:', bot);
+      // Same shape a human gets, so a bot learns nothing about which
+      // signal caught it.
+      return NextResponse.json({ message: 'If an account exists, a reset link has been sent.' });
+    }
+
     const wait =
       rateLimit('forgot-password-ip', clientKey(request), 5, 60 * 60 * 1000) ||
       rateLimit('forgot-password-email', email.trim().toLowerCase(), 3, 60 * 60 * 1000);

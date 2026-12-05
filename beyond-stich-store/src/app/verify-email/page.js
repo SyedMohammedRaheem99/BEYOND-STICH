@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
+import BotGuard, { HONEYPOT_FIELD } from '@/components/ui/BotGuard';
 import styles from '../login/page.module.css';
 import verifyStyles from './page.module.css';
 
@@ -20,6 +21,10 @@ function VerifyEmailForm() {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
+  // resend-otp sends mail to an unverified address, so it carries the
+  // same proof-of-human as registration does.
+  const [botToken, setBotToken] = useState('');
+  const honeypot = useRef(null);
   const [cooldown, setCooldown] = useState(0);
 
   const inputsRef = useRef([]);
@@ -121,7 +126,11 @@ function VerifyEmailForm() {
       const res = await fetch('/api/auth/resend-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({
+          email,
+          turnstileToken: botToken,
+          [HONEYPOT_FIELD]: honeypot.current?.value || '',
+        }),
       });
       const data = await res.json();
 
@@ -211,6 +220,8 @@ function VerifyEmailForm() {
         >
           {loading ? 'VERIFYING…' : 'VERIFY EMAIL'}
         </button>
+
+        <BotGuard onToken={setBotToken} honeypotRef={honeypot} />
 
         <p className={verifyStyles.resendRow}>
           Didn&apos;t get it?{' '}

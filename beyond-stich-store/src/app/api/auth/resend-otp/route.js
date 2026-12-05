@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import connectDB from '@/lib/mongodb';
 import User from '@/lib/models/User';
 import { rateLimit, clientKey, tooManyRequests } from '@/lib/rateLimit';
+import { botCheck } from '@/lib/turnstile';
 import { issueOtp, resendCooldownRemaining } from '@/lib/otp';
 import { sendVerificationOtp } from '@/lib/email';
 
@@ -28,6 +29,17 @@ export async function POST(request) {
     // Two ceilings: per-caller and per-target. The second is what stops one
     // address being mail-bombed from many IPs, which would burn the sending
     // domain's reputation and take order confirmations down with it.
+    // Refuse bots before any email leaves the building. A scraped address
+    // that receives an unsolicited code is a spam complaint against our
+    // domain, which costs real customers their deliverability.
+    const bot = await botCheck(request, body);
+    if (bot) {
+      console.warn('[resend-otp] blocked bot signal:', bot);
+      // Same shape a human gets, so a bot learns nothing about which
+      // signal caught it.
+      return NextResponse.json({ message: 'If that account needs verifying, a new code has been sent.' });
+    }
+
     const wait =
       rateLimit('resend-otp-ip', clientKey(request), 10, 60 * 60 * 1000) ||
       rateLimit('resend-otp-email', email, 5, 60 * 60 * 1000);
