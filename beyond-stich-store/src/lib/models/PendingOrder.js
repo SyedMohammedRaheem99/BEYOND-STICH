@@ -24,6 +24,18 @@ const PendingOrderSchema = new mongoose.Schema(
     // webhook can't both create one.
     consumed: { type: Boolean, default: false },
 
+    /**
+     * What this Razorpay order is actually for, decided by the server when
+     * it was created.
+     *
+     * 'online' means the full total was charged. 'cod' means only an
+     * advance was charged and a balance remains. The browser must never be
+     * the source of this: a customer who paid a ₹99 advance could otherwise
+     * claim the order was paid in full.
+     */
+    paymentMethod: { type: String, enum: ['online', 'cod'], default: 'online' },
+    codAdvanceAmount: { type: Number, default: 0, min: 0 },
+
     // Meta click identifiers, captured in the browser when the Razorpay
     // order was created. The webhook runs with no browser attached, so
     // without these a closed-tab purchase would reach Meta unattributed.

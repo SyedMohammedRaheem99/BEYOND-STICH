@@ -81,6 +81,29 @@ const OrderSchema = new mongoose.Schema(
      * two tabs loading the confirmation at the same moment would both pass a
      * plain `if (!purchaseTracked)` check before either had written.
      */
+    /**
+     * Cash on Delivery advance.
+     *
+     * When the store asks for money up front on a COD order, this records
+     * what was actually taken through Razorpay. `balanceDue` is what the
+     * courier collects — stored rather than derived so a later change to
+     * the advance setting cannot retroactively alter what an existing
+     * order says is owed.
+     *
+     * `total` stays the full order value throughout. Reporting, analytics
+     * and the Meta purchase event all read `total`, and they must keep
+     * seeing the real sale, not the deposit.
+     */
+    codAdvance: {
+      amount: { type: Number, default: 0, min: 0 },
+      paymentId: { type: String, default: '' },
+      razorpayOrderId: { type: String, default: '' },
+      paidAt: { type: Date, default: null },
+      refunded: { type: Boolean, default: false },
+      refundedAt: { type: Date, default: null },
+    },
+    balanceDue: { type: Number, default: 0, min: 0 },
+
     purchaseTracked: { type: Boolean, default: false },
 
     /**

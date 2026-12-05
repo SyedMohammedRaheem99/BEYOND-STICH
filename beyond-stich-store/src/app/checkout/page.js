@@ -18,7 +18,12 @@ import Image from 'next/image';
 const STEPS = {
   ADDRESS: 'ADDRESS',
   SUMMARY: 'SUMMARY',
+  // Opening the Razorpay modal.
   PAYMENT: 'PAYMENT',
+  // Writing a Cash on Delivery order. A separate step because PAYMENT says
+  // "initializing secure gateway", which for someone who deliberately chose
+  // not to pay online reads like they are about to be charged.
+  PLACING: 'PLACING',
 };
 
 const EMPTY_FORM = {
@@ -78,6 +83,10 @@ export default function CheckoutPage() {
   // accident on mobile and loses the reason the order failed.
   const [orderError, setOrderError] = useState('');
 
+  // Whether COD asks for money up front, and how much. Display only — the
+  // amount actually charged is decided server-side in /api/razorpay/order.
+  const [codAdvance, setCodAdvance] = useState({ enabled: false, amount: 0 });
+
   // Saved addresses for signed-in customers. The address book existed but
   // checkout never read it, so curated addresses were ignored.
   const [savedAddresses, setSavedAddresses] = useState([]);
@@ -93,6 +102,27 @@ export default function CheckoutPage() {
       router.replace('/login?callbackUrl=%2Fcheckout');
     }
   }, [status, router]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/settings/public');
+        if (!res.ok) return;
+        const d = await res.json();
+        if (!cancelled) {
+          setCodAdvance({
+            enabled: d.codAdvanceEnabled === true,
+            amount: Number(d.codAdvanceAmount) || 0,
+          });
+        }
+      } catch {
+        // Leave it off. Showing no advance and then charging one would be
+        // worse than the reverse, and the server still decides.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   // Restore a previously used address (nicer for returning customers).
   useEffect(() => {
@@ -333,7 +363,7 @@ export default function CheckoutPage() {
     setPlacingOrder(true);
     setOrderError('');
 
-    setStep(STEPS.PAYMENT);
+    // Set per branch below: COD never touches a gateway.
     trackAddPaymentInfo(total, paymentMethod);
     // A session can lapse between loading this page and submitting it (cookie
     // expiry, signed out in another tab). The API answers 401 with
@@ -350,8 +380,21 @@ export default function CheckoutPage() {
 
     const orderPayload = buildOrderPayload();
 
-    // COD: skip payment gateway entirely
-    if (paymentMethod === 'cod') {
+    /**
+     * COD with an advance goes down the Razorpay path instead — same
+     * gateway, same verify, same webhook safety net, just a smaller amount.
+     * Falling through to the online branch is deliberate: duplicating that
+     * flow for COD would mean two copies of the payment code to keep
+     * correct, and the server already knows which is which.
+     *
+     * /api/orders refuses plain COD while the advance is on, so this is not
+     * the only thing standing between a customer and a free COD order.
+     */
+    const codNeedsAdvance = paymentMethod === 'cod' && codAdvance.enabled;
+
+    // COD without an advance: no gateway at all.
+    if (paymentMethod === 'cod' && !codNeedsAdvance) {
+      setStep(STEPS.PLACING);
       try {
         const res = await fetch('/api/orders', {
           method: 'POST',
@@ -377,6 +420,7 @@ export default function CheckoutPage() {
     }
 
     // ONLINE: Razorpay flow
+    setStep(STEPS.PAYMENT);
     try {
       // Send the cart, not a total: the server prices it so the amount
       // charged can't be tampered with.
@@ -395,6 +439,9 @@ export default function CheckoutPage() {
           shippingAddress: orderPayload.shippingAddress,
           currency: 'INR',
           notes: { email: formData.email },
+          // Tells the server which branch to price. It decides the amount —
+          // this is a request, not an instruction.
+          paymentMethod,
           // Carried onto the PendingOrder so a closed-tab purchase, which
           // only the webhook sees, still reaches Meta attributed.
           ...metaIdentifiers(),
@@ -440,7 +487,11 @@ export default function CheckoutPage() {
         amount: rzpOrder.amount,
         currency: rzpOrder.currency,
         name: 'Beyond Stich',
-        description: `Order of ${items.length} item${items.length !== 1 ? 's' : ''}`,
+        // Say what the money is for. A COD customer seeing only "Order of
+        // 2 items" against ₹99 would reasonably think the price had changed.
+        description: rzpOrderData.isCodAdvance
+          ? `Advance to confirm your COD order (₹${rzpOrderData.orderTotal} total)`
+          : `Order of ${items.length} item${items.length !== 1 ? 's' : ''}`,
         order_id: rzpOrder.id,
         prefill: {
           name: `${formData.firstName} ${formData.lastName}`.trim(),
@@ -717,7 +768,14 @@ export default function CheckoutPage() {
                     />
                     <div>
                       <span className={styles.paymentLabel}>CASH ON DELIVERY</span>
-                      <span className={styles.paymentDesc}>Pay when your order arrives</span>
+                      {/* State the split before they commit. Finding out at
+                          the gateway that money is due now, on the option
+                          named "pay when it arrives", reads as a bait. */}
+                      <span className={styles.paymentDesc}>
+                        {codAdvance.enabled && codAdvance.amount > 0
+                          ? `Pay ₹${codAdvance.amount} now to confirm · ₹${Math.max(0, total - codAdvance.amount).toLocaleString('en-IN')} on delivery`
+                          : 'Pay when your order arrives'}
+                      </span>
                     </div>
                   </label>
                 </div>
@@ -738,7 +796,23 @@ export default function CheckoutPage() {
               </motion.div>
             )}
 
-            {/* Step 3: PAYMENT (mock gateway) */}
+            {/* Step 3a: COD — no gateway is involved, so say what is
+                actually happening. The wait is the server re-pricing every
+                line and reserving stock, which is real work worth doing. */}
+            {step === STEPS.PLACING && (
+              <motion.div
+                key="placing"
+                className={styles.processingBlock}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+              >
+                <div className={styles.spinner} />
+                <h3>PLACING YOUR ORDER...</h3>
+                <p>No payment is taken now — you pay on delivery.</p>
+              </motion.div>
+            )}
+
+            {/* Step 3b: PAYMENT (Razorpay) */}
             {step === STEPS.PAYMENT && (
               <motion.div
                 key="payment"

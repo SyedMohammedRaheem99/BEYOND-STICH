@@ -146,6 +146,15 @@ export async function sendOrderConfirmation(order) {
   const isCod = order.paymentMethod === 'cod';
   const addr = order.shippingAddress || {};
   const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+
+  // An advance already taken through Razorpay. The courier must be told the
+  // balance, not the order total — quoting the full amount after the
+  // customer has already paid part of it is the fastest way to a refused
+  // parcel and an argument at the door.
+  const advancePaid = Number(order.codAdvance?.amount) || 0;
+  const dueOnDelivery = advancePaid > 0
+    ? Math.max(0, Number(order.balanceDue ?? (order.total - advancePaid)))
+    : Number(order.total) || 0;
   const firstName = String(addr.fullName || '').split(' ')[0];
 
   const itemsHtml = (order.items || [])
@@ -217,7 +226,11 @@ export async function sendOrderConfirmation(order) {
           ${order.discount > 0 ? totalRow(`Discount${order.couponCode ? ` (${order.couponCode})` : ''}`, `&minus; ${money(order.discount)}`, { color: C.success }) : ''}
           ${totalRow('Shipping', order.shipping > 0 ? money(order.shipping) : 'FREE', { color: order.shipping > 0 ? C.text : C.success })}
           <tr><td colspan="2" style="padding:8px 0 0;border-top:1px solid ${C.border};"></td></tr>
-          ${totalRow(isCod ? 'To pay on delivery' : 'Total paid', money(order.total), { big: true, color: C.accent })}
+          ${isCod && advancePaid > 0 ? `
+          ${totalRow('Order total', money(order.total), { color: C.text })}
+          ${totalRow('Paid now (advance)', `- ${money(advancePaid)}`, { color: C.success })}
+          ${totalRow('To pay on delivery', money(dueOnDelivery), { big: true, color: C.accent })}
+          ` : totalRow(isCod ? 'To pay on delivery' : 'Total paid', money(order.total), { big: true, color: C.accent })}
         </table>
 
         ${isCod ? `
@@ -225,8 +238,9 @@ export async function sendOrderConfirmation(order) {
                style="background:rgba(245,197,24,0.08);border:1px solid rgba(245,197,24,0.3);border-radius:8px;margin:0 0 28px;">
           <tr>
             <td style="padding:14px 18px;font-family:${FONT};font-size:13px;line-height:1.6;color:${C.text};">
-              <strong style="color:${C.accent};">Keep ${money(order.total)} ready.</strong>
-              Please have the exact amount for the delivery partner.
+              <strong style="color:${C.accent};">Keep ${money(dueOnDelivery)} ready.</strong>
+              Please have the exact amount for the delivery partner.${advancePaid > 0 ? `
+              <br/><span style="color:${C.dim};">Your ${money(advancePaid)} advance has already been paid.</span>` : ''}
             </td>
           </tr>
         </table>` : ''}
@@ -454,6 +468,12 @@ export async function sendNewOrderAlert(order) {
 
   const addr = order.shippingAddress || {};
   const isCod = order.paymentMethod === 'cod';
+  // Same reasoning as the customer email: the figure that matters to you is
+  // what the courier actually has to collect.
+  const advancePaid = Number(order.codAdvance?.amount) || 0;
+  const dueOnDelivery = advancePaid > 0
+    ? Math.max(0, Number(order.balanceDue ?? (order.total - advancePaid)))
+    : Number(order.total) || 0;
   const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
   const itemsHtml = (order.items || [])
@@ -480,7 +500,7 @@ export async function sendNewOrderAlert(order) {
         <p style="margin:0 0 24px;font-family:${DISPLAY};font-size:20px;font-weight:800;letter-spacing:0.05em;color:${C.text};">
           ${order.orderNumber}
           <span style="font-family:${FONT};font-size:14px;font-weight:600;color:${isCod ? C.accent : C.success};">
-            &middot; ${isCod ? `collect ${money(order.total)}` : `${money(order.total)} paid`}
+            &middot; ${isCod ? `collect ${money(dueOnDelivery)}${advancePaid > 0 ? ` (${money(advancePaid)} advance paid)` : ''}` : `${money(order.total)} paid`}
           </span>
         </p>
 
@@ -503,7 +523,7 @@ export async function sendNewOrderAlert(order) {
     </tr>
     ${footer()}
   `,
-    `${isCod ? 'COD' : 'Paid'} · ${money(order.total)} · ${addr.city || ''}`
+    `${isCod ? `COD collect ${money(dueOnDelivery)}` : `Paid ${money(order.total)}`} · ${addr.city || ''}`
   );
 
   return sendMail({

@@ -147,11 +147,29 @@ export async function POST(request) {
         shipping,
         total,
         couponCode: appliedCouponCode,
-        paymentMethod: 'online',
-        paymentId,
+        // Same rule as /api/razorpay/verify: the pending record written by
+        // the server says whether this payment was the whole order or only
+        // a COD advance. This path has no browser at all, so the pending
+        // record is the only source there is.
+        paymentMethod: pending.paymentMethod === 'cod' ? 'cod' : 'online',
+        paymentId: pending.paymentMethod === 'cod' ? '' : paymentId,
         razorpayOrderId,
-        paymentStatus: 'paid',
+        paymentStatus: pending.paymentMethod === 'cod' ? 'pending' : 'paid',
         orderStatus: 'placed',
+        ...(pending.paymentMethod === 'cod'
+          ? {
+              codAdvance: {
+                amount: Math.min(Number(pending.codAdvanceAmount) || 0, total),
+                paymentId,
+                razorpayOrderId,
+                paidAt: new Date(),
+              },
+              balanceDue: Math.max(
+                0,
+                total - Math.min(Number(pending.codAdvanceAmount) || 0, total)
+              ),
+            }
+          : {}),
         // Captured in the browser when the Razorpay order was created —
         // the only place these exist, and this request has no browser.
         capi: pending.capi || {},

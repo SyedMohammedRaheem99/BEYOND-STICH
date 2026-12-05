@@ -7,6 +7,7 @@ import PendingOrder from '@/lib/models/PendingOrder';
 import { MAX_ITEMS, OrderError, repriceItems, computeTotals } from '@/lib/orderIntegrity';
 import { validateDeliverable } from '@/lib/serviceability';
 import { readMetaIdentifiers } from '@/lib/metaCapi';
+import { getStoreSettings, advanceFor } from '@/lib/storeSettings';
 
 // POST /api/razorpay/order
 // Creates a real Razorpay order and returns the order_id for the frontend checkout.
@@ -30,6 +31,9 @@ export async function POST(request) {
       shippingAddress = null,
       currency = 'INR',
       notes = {},
+      // What the customer picked. Used only to choose a branch — the
+      // amount charged is decided below from server settings.
+      paymentMethod: requestedMethod = 'online',
     } = body;
 
     if (!Array.isArray(items) || items.length === 0) {
@@ -92,6 +96,33 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Invalid order total' }, { status: 400 });
     }
 
+    /**
+     * How much to actually charge now.
+     *
+     * For a normal online order that is the whole total. For Cash on
+     * Delivery with the advance switched on it is just the advance, and the
+     * courier collects the rest.
+     *
+     * The amount comes from server settings, never from the request. A
+     * browser that asks to pay ₹1 on a ₹2,400 COD order gets charged the
+     * configured advance regardless, and a browser that claims COD while
+     * the feature is off is charged the full total — which is exactly what
+     * an online order is, so nothing is lost.
+     */
+    const settings = await getStoreSettings();
+    const isCod = requestedMethod === 'cod' && settings.codAdvanceEnabled;
+    const advance = isCod ? advanceFor(total, settings) : 0;
+    const chargeNow = isCod ? advance : total;
+
+    if (isCod && advance < 1) {
+      // Nothing worth charging — fall back to a plain COD order rather than
+      // opening a gateway for ₹0.
+      return NextResponse.json(
+        { error: 'COD advance is not available for this order', code: 'NO_ADVANCE' },
+        { status: 400 }
+      );
+    }
+
     const keyId = process.env.RAZORPAY_KEY_ID;
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
 
@@ -102,9 +133,12 @@ export async function POST(request) {
         success: true,
         order: {
           id: `mock_order_${Math.floor(Math.random() * 1_000_000)}`,
-          amount: Math.round(total * 100),
+          amount: Math.round(chargeNow * 100),
           currency,
           mock: true,
+          isCodAdvance: isCod,
+          codAdvanceAmount: advance,
+          orderTotal: total,
         },
       });
     }
@@ -112,7 +146,7 @@ export async function POST(request) {
     const razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
 
     const order = await razorpay.orders.create({
-      amount: Math.round(total * 100), // Razorpay works in paise
+      amount: Math.round(chargeNow * 100), // Razorpay works in paise
       currency,
       receipt: `rcpt_${Date.now()}`,
       notes,
@@ -131,6 +165,10 @@ export async function POST(request) {
         couponCode,
         user: sessionUserId,
         capi: readMetaIdentifiers(request, body),
+        // The authoritative record of what this payment is for. verify and
+        // the webhook read it back rather than believing the browser.
+        paymentMethod: isCod ? 'cod' : 'online',
+        codAdvanceAmount: advance,
       });
     } catch (err) {
       // Don't block checkout: the browser path still works, this only costs
@@ -138,7 +176,15 @@ export async function POST(request) {
       console.error('[razorpay/order] could not save pending order', order.id, err);
     }
 
-    return NextResponse.json({ success: true, order });
+    return NextResponse.json({
+      success: true,
+      order,
+      // So checkout can label the modal honestly: paying the advance is not
+      // the same as paying for the order.
+      isCodAdvance: isCod,
+      codAdvanceAmount: advance,
+      orderTotal: total,
+    });
   } catch (error) {
     console.error('[razorpay/order] Error:', error);
     // A bad key surfaces as a 401 from Razorpay; pass that through so the

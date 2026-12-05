@@ -124,6 +124,28 @@ export async function POST(request) {
       ).catch(() => {});
     }
 
+    /**
+     * Was this payment the whole order, or only a Cash on Delivery advance?
+     *
+     * Answered from the PendingOrder, which the server wrote when it created
+     * the gateway order. The browser is not asked and is not believed: a
+     * customer who paid a ₹99 advance could otherwise post
+     * paymentMethod:'online' and have a ₹2,400 order recorded as fully paid.
+     *
+     * If the pending record is missing — it is created in a non-blocking
+     * try/catch and expires after a day — the safe assumption is a full
+     * payment, because that is the only shape that existed before advances
+     * and it never understates what the customer owes.
+     */
+    let pending = null;
+    if (razorpay_order_id) {
+      pending = await PendingOrder.findOne({ razorpayOrderId: razorpay_order_id })
+        .select('paymentMethod codAdvanceAmount')
+        .lean()
+        .catch(() => null);
+    }
+    const isCodAdvance = pending?.paymentMethod === 'cod';
+
     // Same integrity rules as /api/orders: prices, discount and shipping are
     // recomputed server-side and stock is reserved atomically. This route
     // previously wrote the client's own totals straight to the database.
@@ -164,11 +186,30 @@ export async function POST(request) {
         shipping: serverShipping,
         total: serverTotal,
         couponCode: appliedCouponCode,
-        paymentMethod: isMock ? 'mock' : 'online',
-        paymentId: razorpay_payment_id || '',
+        // A COD order stays a COD order. Only the advance has been taken;
+        // paymentStatus must not say 'paid' while a balance is outstanding,
+        // or the courier would be told to collect nothing.
+        paymentMethod: isCodAdvance ? 'cod' : isMock ? 'mock' : 'online',
+        paymentId: isCodAdvance ? '' : razorpay_payment_id || '',
         razorpayOrderId: razorpay_order_id || '',
-        paymentStatus: 'paid',
+        paymentStatus: isCodAdvance ? 'pending' : 'paid',
         orderStatus: 'placed',
+        // Clamped against the server-side total, so a tampered pending row
+        // could not record an advance larger than the order itself.
+        ...(isCodAdvance
+          ? {
+              codAdvance: {
+                amount: Math.min(Number(pending?.codAdvanceAmount) || 0, serverTotal),
+                paymentId: razorpay_payment_id || '',
+                razorpayOrderId: razorpay_order_id || '',
+                paidAt: new Date(),
+              },
+              balanceDue: Math.max(
+                0,
+                serverTotal - Math.min(Number(pending?.codAdvanceAmount) || 0, serverTotal)
+              ),
+            }
+          : {}),
       });
     } catch (err) {
       await releaseStock(pricedItems);

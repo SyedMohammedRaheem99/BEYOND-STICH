@@ -377,7 +377,18 @@ export default function AdminOrders() {
                       {formatDate(order.createdAt)}
                     </td>
                     <td>{order.user?.name || order.shippingAddress?.fullName || 'Guest'}</td>
-                    <td>₹{order.total?.toLocaleString('en-IN')}</td>
+                    <td>
+                      ₹{order.total?.toLocaleString('en-IN')}
+                      {/* A COD order with an advance already taken: the
+                          number that matters operationally is what the
+                          courier still has to collect. */}
+                      {order.codAdvance?.amount > 0 && (
+                        <div style={{ fontSize: '11px', color: '#F59E0B', marginTop: '2px' }}>
+                          ₹{Number(order.codAdvance.amount).toLocaleString('en-IN')} paid ·
+                          collect ₹{Number(order.balanceDue ?? 0).toLocaleString('en-IN')}
+                        </div>
+                      )}
+                    </td>
                     <td>
                       <span className={styles.segmentBadge} style={{ borderColor: sc.border, color: sc.color }}>
                         {order.orderStatus?.toUpperCase().replace('_', ' ')}
@@ -466,6 +477,28 @@ export default function AdminOrders() {
               <div>
                 <h4 style={{ color: '#888', fontSize: '11px', marginBottom: '6px' }}>PAYMENT</h4>
                 <p style={{ color: '#F5F5F5' }}>₹{selectedOrder.total?.toLocaleString('en-IN')}</p>
+                {/* Spell the split out: this is what support and the
+                    courier both need, and getting it wrong at the door
+                    costs the parcel. */}
+                {selectedOrder.codAdvance?.amount > 0 && (
+                  <div style={{
+                    marginTop: '8px', padding: '10px 12px', borderRadius: '6px',
+                    background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)',
+                  }}>
+                    <div style={{ color: '#22C55E', fontSize: '12px' }}>
+                      ₹{Number(selectedOrder.codAdvance.amount).toLocaleString('en-IN')} advance paid
+                      {selectedOrder.codAdvance.paymentId ? ` · ${selectedOrder.codAdvance.paymentId}` : ''}
+                    </div>
+                    <div style={{ color: '#F59E0B', fontSize: '13px', fontWeight: 700, marginTop: '2px' }}>
+                      Collect ₹{Number(selectedOrder.balanceDue ?? 0).toLocaleString('en-IN')} on delivery
+                    </div>
+                    {selectedOrder.codAdvance.refunded && (
+                      <div style={{ color: '#888', fontSize: '11px', marginTop: '4px' }}>
+                        Advance refunded
+                      </div>
+                    )}
+                  </div>
+                )}
                 <p style={{ color: '#888', fontSize: '12px' }}>
                   {selectedOrder.paymentMethod === 'cod' ? 'COD' : selectedOrder.paymentMethod === 'online' ? 'ONLINE' : selectedOrder.paymentMethod?.toUpperCase() || 'N/A'} • {selectedOrder.paymentStatus?.toUpperCase()} {selectedOrder.paymentId ? `• ${selectedOrder.paymentId}` : ''}
                 </p>

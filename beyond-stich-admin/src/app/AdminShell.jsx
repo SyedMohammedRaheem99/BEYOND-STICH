@@ -18,6 +18,7 @@ const ADMIN_NAV = [
   { label: 'REVIEWS', href: '/reviews', icon: '⭐' },
   { label: 'ANALYTICS', href: '/analytics', icon: '📈' },
   { label: 'USERS', href: '/users', icon: '👥' },
+  { label: 'SETTINGS', href: '/settings', icon: '⚙️' },
 ];
 
 /**

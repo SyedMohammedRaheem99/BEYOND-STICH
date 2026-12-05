@@ -8,6 +8,7 @@ import Coupon from '@/lib/models/Coupon';
 import { sendOrderConfirmation, sendNewOrderAlert } from '@/lib/email';
 import { validateDeliverable } from '@/lib/serviceability';
 import { sendPurchaseToMeta, readMetaIdentifiers } from '@/lib/metaCapi';
+import { getStoreSettings, advanceFor } from '@/lib/storeSettings';
 import {
   MAX_ITEMS,
   OrderError,
@@ -109,24 +110,61 @@ export async function POST(request) {
 
     await connectDB();
 
+    /**
+     * When a COD advance is required, this route must not be a way around
+     * it. It takes no payment at all, so a request posted straight here
+     * with paymentMethod:'cod' would otherwise produce a confirmed COD
+     * order with nothing collected — the exact outcome the advance exists
+     * to prevent.
+     *
+     * COD then has to go through /api/razorpay/order, which charges the
+     * advance and records it on the pending cart.
+     */
+    if (reqPaymentMethod === 'cod') {
+      const settings = await getStoreSettings();
+      if (settings.codAdvanceEnabled) {
+        return NextResponse.json(
+          {
+            error: 'Cash on Delivery needs a small advance payment to confirm.',
+            code: 'COD_ADVANCE_REQUIRED',
+            codAdvanceAmount: settings.codAdvanceAmount,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    // Two independent reads, so they go together rather than one after the
+    // other. Placing a COD order is the slowest thing a customer waits on in
+    // this app, and each Atlas round trip from India is real time on the
+    // clock. Re-pricing runs even when delivery fails, which costs nothing —
+    // it is a read, and the request is about to end anyway.
+    //
     // Refuse addresses we can't actually reach. Checked here, not only in
     // the browser, because this endpoint is reachable directly — and an
     // accepted COD order for an unserviceable PIN code costs us the
     // courier's round trip and the customer their confidence.
-    const deliveryError = await validateDeliverable(shippingAddress?.pincode, {
-      paymentMethod: reqPaymentMethod,
-    });
-    if (deliveryError) {
-      return NextResponse.json({ error: deliveryError }, { status: 400 });
-    }
-
+    //
     // Re-price and stock-check every line against the database (see
     // src/lib/orderIntegrity.js). The client sends prices, but a tampered
     // request could otherwise buy a ₹799 tee for ₹1 — especially on COD,
     // where no payment gateway re-checks the amount.
+    const [deliveryError, pricedResult] = await Promise.all([
+      validateDeliverable(shippingAddress?.pincode, { paymentMethod: reqPaymentMethod }),
+      repriceItems(items).then(
+        (v) => ({ ok: true, value: v }),
+        (e) => ({ ok: false, error: e })
+      ),
+    ]);
+
+    if (deliveryError) {
+      return NextResponse.json({ error: deliveryError }, { status: 400 });
+    }
+
     let pricedItems;
     try {
-      pricedItems = await repriceItems(items);
+      if (!pricedResult.ok) throw pricedResult.error;
+      pricedItems = pricedResult.value;
     } catch (err) {
       if (err instanceof OrderError) {
         return NextResponse.json({ error: err.message }, { status: 409 });
