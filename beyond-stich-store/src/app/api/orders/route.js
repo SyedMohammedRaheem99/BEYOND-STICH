@@ -263,6 +263,9 @@ export async function POST(request) {
       order: {
         orderNumber: order.orderNumber,
         createdAt: order.createdAt,
+        paymentMethod: order.paymentMethod,
+        codAdvancePaid: order.codAdvance?.amount || 0,
+        balanceDue: order.balanceDue || 0,
         subtotal: order.subtotal,
         discount: order.discount,
         shipping: order.shipping,

@@ -344,6 +344,10 @@ export default function CheckoutPage() {
       total: dbOrder.total ?? total,
       placedAt: dbOrder.createdAt,
       paymentMethod,
+      // Server figures, so the confirmation shows what is actually owed
+      // rather than recomputing from a cart that no longer matters.
+      codAdvancePaid: dbOrder.codAdvancePaid ?? 0,
+      balanceDue: dbOrder.balanceDue ?? 0,
     };
     try { sessionStorage.setItem(ORDER_KEY, JSON.stringify(order)); } catch {}
 

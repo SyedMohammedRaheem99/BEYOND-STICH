@@ -19,7 +19,7 @@ export const HERO_SLIDES = [
     badge: 'FIRST ORDER OFFER',
     headline: 'UP TO 25%\nOFF YOUR\nFIRST ORDER',
     subheadline:
-      '10% off above ₹949 · 25% off above ₹1999. Free shipping over ₹999, Cash on Delivery, 7-day returns.',
+      '10% off above ₹949 · 25% off above ₹1999. Free shipping on every order, Cash on Delivery, 7-day returns.',
     cta: { label: 'CLAIM YOUR DISCOUNT', href: '/shop' },
     code: 'WELCOME25',
     theme: 'dark',
@@ -138,8 +138,8 @@ export const SHOP_BANNERS = [
   },
   {
     id: 'free-shipping',
-    headline: 'FREE SHIPPING ON ₹999+',
-    subheadline: 'No hidden charges. Fast delivery across India.',
+    headline: 'FREE SHIPPING, ALWAYS',
+    subheadline: 'On every order, no minimum. Fast delivery across India.',
     cta: { label: 'SHOP NOW', href: '/shop' },
     accent: '#EC4899',
   },

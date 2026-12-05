@@ -116,8 +116,18 @@ function CheckoutSuccessContent() {
               <span className={styles.detailValue}>{itemCount}</span>
             </div>
             <div className={styles.detailItem}>
-              <span className={styles.detailLabel}>{order.paymentMethod === 'cod' ? 'TOTAL (COD)' : 'TOTAL PAID'}</span>
-              <span className={styles.detailValue}>₹{order.total}</span>
+              <span className={styles.detailLabel}>
+                {order.paymentMethod !== 'cod'
+                  ? 'TOTAL PAID'
+                  : order.codAdvancePaid > 0
+                    ? 'DUE ON DELIVERY'
+                    : 'TOTAL (COD)'}
+              </span>
+              <span className={styles.detailValue}>
+                ₹{order.paymentMethod === 'cod' && order.codAdvancePaid > 0
+                  ? order.balanceDue
+                  : order.total}
+              </span>
             </div>
             <div className={styles.detailItem}>
               <span className={styles.detailLabel}>EST. DELIVERY</span>
@@ -128,7 +138,18 @@ function CheckoutSuccessContent() {
 
         {order?.paymentMethod === 'cod' && (
           <p className={styles.codNote}>
-            This is a Cash on Delivery order. Please keep ₹{order.total} ready at the time of delivery.
+            {order.codAdvancePaid > 0 ? (
+              <>
+                ₹{order.codAdvancePaid} advance received — thank you. Please keep
+                the remaining <strong>₹{order.balanceDue}</strong> ready for the
+                delivery partner (order total ₹{order.total}).
+              </>
+            ) : (
+              <>
+                This is a Cash on Delivery order. Please keep ₹{order.total} ready
+                at the time of delivery.
+              </>
+            )}
           </p>
         )}
 

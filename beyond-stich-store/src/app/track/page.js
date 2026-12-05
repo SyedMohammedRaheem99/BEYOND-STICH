@@ -178,6 +178,23 @@ function TrackContent() {
               <span>Order total</span>
               <span>₹{order.total}</span>
             </div>
+
+            {/* Someone tracking a COD order is usually checking one thing:
+                how much to have ready at the door. Quoting the order total
+                to a customer who has already paid an advance is how a
+                parcel gets refused. */}
+            {order.codAdvance?.amount > 0 && (
+              <>
+                <div className={styles.total}>
+                  <span>Advance paid</span>
+                  <span>&minus; ₹{order.codAdvance.amount}</span>
+                </div>
+                <div className={styles.total}>
+                  <span><strong>Due on delivery</strong></span>
+                  <span><strong>₹{order.balanceDue ?? 0}</strong></span>
+                </div>
+              </>
+            )}
           </motion.div>
         )}
       </div>

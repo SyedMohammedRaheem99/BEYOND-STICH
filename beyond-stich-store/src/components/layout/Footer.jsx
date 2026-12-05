@@ -160,6 +160,7 @@ export default function Footer({ segments = [] }) {
           <h3 className={styles.colTitle}>HELP</h3>
           <nav className={styles.linksList}>
             <Link href="/track">Track Order</Link>
+            <Link href="/about">About Us</Link>
             <Link href="/contact">Contact Us</Link>
             <Link href="/shipping">Shipping</Link>
             <Link href="/returns">Returns</Link>

@@ -177,13 +177,7 @@ export default function Navbar({ segments = [] }) {
                 </AnimatePresence>
               </div>
 
-              <Link
-                href="/about"
-                className={`${styles.navLink} ${pathname === '/about' ? styles.navLinkActive : ''}`}
-                aria-current={pathname === '/about' ? 'page' : undefined}
-              >
-                ABOUT
-              </Link>
+
             </nav>
           </div>
 

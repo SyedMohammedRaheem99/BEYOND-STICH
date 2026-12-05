@@ -261,6 +261,11 @@ export async function POST(request) {
         orderNumber: order.orderNumber,
         createdAt: order.createdAt,
         total: order.total,
+        paymentMethod: order.paymentMethod,
+        // The confirmation screen has to tell a COD customer what is still
+        // owed, not the order total they have already part-paid.
+        codAdvancePaid: order.codAdvance?.amount || 0,
+        balanceDue: order.balanceDue || 0,
       },
     }, { status: 201 });
 

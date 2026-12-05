@@ -47,6 +47,12 @@ export async function POST(request) {
         createdAt: order.createdAt,
         updatedAt: order.updatedAt,
         total: order.total,
+        // "How much do I need at the door?" is the main reason someone
+        // tracks a COD order. This endpoint picks its fields explicitly, so
+        // the advance has to be named here or the page cannot show it.
+        paymentMethod: order.paymentMethod,
+        codAdvance: { amount: order.codAdvance?.amount || 0 },
+        balanceDue: order.balanceDue || 0,
         trackingNumber: order.trackingNumber || '',
         items: (order.items || []).map((i) => ({
           name: i.name, size: i.size, color: i.color, quantity: i.quantity, image: i.image, segment: i.segment,
