@@ -1,6 +1,8 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { useSession } from 'next-auth/react';
+import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { motion, useInView, AnimatePresence } from 'framer-motion';
 import styles from './ReviewSection.module.css';
@@ -33,6 +35,41 @@ export default function ReviewSection({
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState(null); // { ok, text }
 
+  // Photos are uploaded as they are picked, so the review POST carries URLs
+  // rather than files. Sign-in is required by /api/reviews/upload — every
+  // real buyer has an account because checkout requires one.
+  const router = useRouter();
+  const { status: authStatus } = useSession();
+  const signedIn = authStatus === 'authenticated';
+  const [photos, setPhotos] = useState([]);
+  const [uploading, setUploading] = useState(false);
+  const MAX_PHOTOS = 5;
+
+  const addPhoto = async (file) => {
+    if (!file) return;
+    if (photos.length >= MAX_PHOTOS) {
+      setMsg({ ok: false, text: `Up to ${MAX_PHOTOS} photos` });
+      return;
+    }
+    setUploading(true);
+    setMsg(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/reviews/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        setMsg({ ok: false, text: data.error || 'Could not upload that photo' });
+        return;
+      }
+      setPhotos((prev) => [...prev, data.url]);
+    } catch {
+      setMsg({ ok: false, text: 'Could not upload that photo' });
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
   const submit = async (e) => {
@@ -44,12 +81,18 @@ export default function ReviewSection({
       const res = await fetch('/api/reviews', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ slug: productSlug, ...form }),
+        body: JSON.stringify({ slug: productSlug, ...form, images: photos }),
       });
       const data = await res.json();
       if (res.ok) {
         setMsg({ ok: true, text: 'Thanks! Your review is live.' });
+        // The product page is cached for five minutes, so without this the
+        // customer is told their review is live and then watches nothing
+        // change — which reads as a failure and invites a second submission.
+        // refresh() re-runs the server fetch for this route only.
+        router.refresh();
         setForm({ rating: 0, authorName: '', authorEmail: '', title: '', body: '' });
+        setPhotos([]);
         setFormOpen(false);
         onSubmitted?.();
       } else {
@@ -154,7 +197,41 @@ export default function ReviewSection({
 
             {msg && <p className={`${styles.msg} ${msg.ok ? styles.msgOk : styles.msgErr}`}>{msg.text}</p>}
 
-            <button type="submit" className={styles.submitBtn} disabled={submitting}>
+            {/* Photos sell a tee far better than adjectives do, so this sits
+                directly above the submit button rather than hidden away. */}
+            <div className={styles.photoRow}>
+              {photos.map((url) => (
+                <div key={url} className={styles.photoThumb}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={url} alt="" />
+                  <button
+                    type="button"
+                    onClick={() => setPhotos((prev) => prev.filter((u) => u !== url))}
+                    aria-label="Remove photo"
+                  >&#10005;</button>
+                </div>
+              ))}
+
+              {signedIn ? (
+                photos.length < MAX_PHOTOS && (
+                  <label className={styles.photoAdd}>
+                    {uploading ? 'UPLOADING...' : '+ ADD PHOTO'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploading}
+                      onChange={(e) => { addPhoto(e.target.files?.[0]); e.target.value = ''; }}
+                    />
+                  </label>
+                )
+              ) : (
+                <span className={styles.photoNote}>
+                  Sign in to add photos to your review
+                </span>
+              )}
+            </div>
+
+            <button type="submit" className={styles.submitBtn} disabled={submitting || uploading}>
               {submitting ? 'SUBMITTING…' : 'SUBMIT REVIEW'}
             </button>
           </motion.form>
@@ -198,9 +275,22 @@ export default function ReviewSection({
               <h4 className={styles.reviewTitle}>{review.title}</h4>
               <p className={styles.reviewBody}>{review.body}</p>
 
-              {review.images?.[0] && (
-                <div className={styles.reviewImageWrap}>
-                  <Image src={review.images[0]} alt={`Review by ${review.authorName}`} fill style={{ objectFit: 'cover' }} />
+              {/* Every photo, not just the first. A customer who sent five
+                  shots of the fit is doing the selling for us; showing one
+                  of them throws that away. */}
+              {review.images?.length > 0 && (
+                <div className={styles.reviewImages}>
+                  {review.images.map((src, i) => (
+                    <div key={src} className={styles.reviewImageWrap}>
+                      <Image
+                        src={src}
+                        alt={`Photo ${i + 1} from ${review.authorName}'s review`}
+                        fill
+                        sizes="(max-width: 768px) 30vw, 140px"
+                        style={{ objectFit: 'cover' }}
+                      />
+                    </div>
+                  ))}
                 </div>
               )}
             </motion.div>

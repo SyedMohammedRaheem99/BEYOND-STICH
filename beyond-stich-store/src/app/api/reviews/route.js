@@ -19,7 +19,7 @@ export async function GET(request) {
     // Never project authorEmail — this endpoint is public, and returning whole
     // documents previously disclosed every reviewer's email address.
     const reviews = await Review.find({ productSlug: slug, approved: true })
-      .select('productSlug authorName rating title body verified createdAt')
+      .select('productSlug authorName rating title body images verified createdAt')
       .sort({ createdAt: -1 })
       .lean();
 
@@ -84,6 +84,25 @@ export async function POST(request) {
       }
     }
 
+    /**
+     * Photos, restricted to images we uploaded ourselves.
+     *
+     * The client sends URLs rather than files, so without this check a
+     * submission could point at any address on the internet — an off-site
+     * tracking pixel, or something we would then be serving to every visitor
+     * of that product page. Only our own Cloudinary review folder is
+     * accepted; anything else is dropped silently rather than rejecting the
+     * whole review, since the words are still worth keeping.
+     */
+    const cloud = process.env.CLOUDINARY_CLOUD_NAME;
+    const allowedPrefix = `https://res.cloudinary.com/${cloud}/`;
+    const images = (Array.isArray(data.images) ? data.images : [])
+      .filter((u) => typeof u === 'string'
+        && cloud
+        && u.startsWith(allowedPrefix)
+        && u.includes('/beyond-stich/review-photos/'))
+      .slice(0, 5);
+
     const review = await Review.create({
       productSlug: slug,
       authorName: data.authorName.trim().slice(0, 60),
@@ -91,6 +110,7 @@ export async function POST(request) {
       rating,
       title: data.title.trim().slice(0, 100),
       body: data.body.trim().slice(0, 1000),
+      images,
       verified,
       approved: verified,
     });
