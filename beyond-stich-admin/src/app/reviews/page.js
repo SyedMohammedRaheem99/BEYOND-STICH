@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import styles from '../products/page.module.css';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import LoadState from '@/components/LoadState';
 import fetchJson from '@/lib/fetchJson';
 
@@ -33,6 +34,7 @@ export default function AdminReviews() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [products, setProducts] = useState([]);
+  const [confirm, setConfirm] = useState(null);
 
   // Declared before the effect that calls it and memoised on the deps it
   // reads. It was defined *after* the effect, so the effect captured the
@@ -112,19 +114,32 @@ export default function AdminReviews() {
     }
   };
 
-  const deleteReview = async (reviewId) => {
-    if (!confirm('Delete this review permanently?')) return;
-    try {
-      const res = await fetch(`/api/reviews/${reviewId}`, { method: 'DELETE' });
-      if (res.ok) {
-        setReviews(prev => prev.filter(r => r._id !== reviewId));
-        if (selectedReview?._id === reviewId) setSelectedReview(null);
-      } else {
-        alert('Failed to delete');
-      }
-    } catch {
-      alert('Network error');
-    }
+  const deleteReview = (review) => {
+    const id = typeof review === 'string' ? review : review?._id;
+    const r = typeof review === 'string' ? reviews.find((x) => x._id === review) : review;
+    setConfirm({
+      title: 'Delete this review?',
+      message: r ? `${r.rating}★ "${r.title}" — ${r.authorName}` : '',
+      effects: [
+        'It disappears from the product page immediately.',
+        // The rating is recomputed from approved reviews, so removing one
+        // changes the number shown on every listing tile.
+        "The product's star rating is recalculated without it.",
+        'This cannot be undone — rejecting it instead keeps the record.',
+      ],
+      danger: true,
+      confirmLabel: 'Delete',
+      run: async () => {
+        try {
+          const res = await fetch(`/api/reviews/${id}`, { method: 'DELETE' });
+          if (!res.ok) { alert('Failed to delete'); return; }
+          setReviews((prev) => prev.filter((x) => x._id !== id));
+          if (selectedReview?._id === id) setSelectedReview(null);
+        } catch {
+          alert('Network error');
+        }
+      },
+    });
   };
 
   const getReviewStatus = (review) => {
@@ -297,6 +312,11 @@ export default function AdminReviews() {
                       <div className={styles.actions}>
                         <button className={styles.editBtn} onClick={() => setSelectedReview(review)}>VIEW</button>
                         <button className={styles.editBtn} onClick={() => openEdit(review)}>EDIT</button>
+                        <button
+                          className={styles.editBtn}
+                          style={{ color: '#EF4444' }}
+                          onClick={() => deleteReview(review)}
+                        >DELETE</button>
                         {status === 'pending' && (
                           <>
                             <button className={styles.editBtn} style={{ color: '#22C55E' }} onClick={() => updateReview(review._id, { approved: true, verified: true })}>
@@ -521,7 +541,7 @@ export default function AdminReviews() {
                       </button>
                     )}
                     <button
-                      onClick={() => deleteReview(selectedReview._id)}
+                      onClick={() => deleteReview(selectedReview)}
                       style={{ ...actionBtnStyle, background: 'transparent', color: '#888', border: '1px solid #333' }}
                     >
                       DELETE
@@ -561,6 +581,17 @@ function RField({ label, hint, children }) {
       <label style={{ color: '#888', fontSize: '11px', letterSpacing: '0.06em' }}>{label}</label>
       {children}
       {hint && <span style={{ color: '#666', fontSize: '11px', lineHeight: 1.5 }}>{hint}</span>}
+      <ConfirmDialog
+        open={Boolean(confirm)}
+        title={confirm?.title}
+        message={confirm?.message}
+        effects={confirm?.effects || []}
+        danger={confirm?.danger}
+        confirmLabel={confirm?.confirmLabel}
+        onConfirm={async () => { await confirm?.run?.(); setConfirm(null); }}
+        onCancel={() => setConfirm(null)}
+      />
+
     </div>
   );
 }
