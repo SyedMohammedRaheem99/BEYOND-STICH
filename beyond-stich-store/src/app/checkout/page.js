@@ -248,6 +248,28 @@ export default function CheckoutPage() {
     setStep(STEPS.SUMMARY);
   };
 
+  /**
+   * Meta click identifiers, read in the browser because that is the only
+   * place they exist. `_fbp` and `_fbc` are cookies the pixel sets via GTM;
+   * `_fbc` only exists if the visitor arrived with an fbclid, so the raw
+   * fbclid is forwarded too and the server builds _fbc from it when the
+   * cookie is missing. Without these a server-side Purchase reaches Meta
+   * unattributed and the ad that produced the sale gets no credit.
+   */
+  const metaIdentifiers = () => {
+    try {
+      const get = (n) =>
+        document.cookie.split('; ').find((c) => c.startsWith(`${n}=`))?.split('=')[1];
+      return {
+        fbp: get('_fbp'),
+        fbc: get('_fbc'),
+        fbclid: new URLSearchParams(window.location.search).get('fbclid') || undefined,
+      };
+    } catch {
+      return {};
+    }
+  };
+
   const buildOrderPayload = () => ({
     email: formData.email,
     items: items.map((i) => ({
@@ -273,6 +295,7 @@ export default function CheckoutPage() {
     shipping,
     total,
     couponCode: coupon?.code || '',
+    ...metaIdentifiers(),
   });
 
   const saveOrderAndRedirect = (dbOrder) => {
@@ -372,6 +395,9 @@ export default function CheckoutPage() {
           shippingAddress: orderPayload.shippingAddress,
           currency: 'INR',
           notes: { email: formData.email },
+          // Carried onto the PendingOrder so a closed-tab purchase, which
+          // only the webhook sees, still reaches Meta attributed.
+          ...metaIdentifiers(),
         }),
       });
       const rzpOrderData = await rzpOrderRes.json();

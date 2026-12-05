@@ -84,6 +84,22 @@ const OrderSchema = new mongoose.Schema(
      * plain `if (!purchaseTracked)` check before either had written.
      */
     purchaseTracked: { type: Boolean, default: false },
+
+    /**
+     * Meta Conversions API. The click identifiers are captured at checkout
+     * because they only exist in the customer's browser; the server has no
+     * other way to reach them. `sent` is claimed atomically so the three
+     * paths that can finish an order — the browser's verify call, the
+     * Razorpay webhook, and COD creation — cannot each send the Purchase.
+     */
+    capi: {
+      fbp: { type: String, default: '' },
+      fbc: { type: String, default: '' },
+      clientIp: { type: String, default: '' },
+      userAgent: { type: String, default: '' },
+      sent: { type: Boolean, default: false },
+      sentAt: { type: Date, default: null },
+    },
   },
   { timestamps: true }
 );

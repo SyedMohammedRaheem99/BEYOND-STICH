@@ -6,6 +6,7 @@ import connectDB from '@/lib/mongodb';
 import PendingOrder from '@/lib/models/PendingOrder';
 import { MAX_ITEMS, OrderError, repriceItems, computeTotals } from '@/lib/orderIntegrity';
 import { validateDeliverable } from '@/lib/serviceability';
+import { readMetaIdentifiers } from '@/lib/metaCapi';
 
 // POST /api/razorpay/order
 // Creates a real Razorpay order and returns the order_id for the frontend checkout.
@@ -19,6 +20,7 @@ export async function POST(request) {
     // email is needed so first-order-only coupons resolve the same way here
     // as they will at order time — otherwise the amount charged by the
     // gateway could differ from the amount recorded on the order.
+    const body = await request.json();
     const {
       items,
       couponCode = '',
@@ -28,7 +30,7 @@ export async function POST(request) {
       shippingAddress = null,
       currency = 'INR',
       notes = {},
-    } = await request.json();
+    } = body;
 
     if (!Array.isArray(items) || items.length === 0) {
       return NextResponse.json({ error: 'Your cart is empty' }, { status: 400 });
@@ -128,6 +130,7 @@ export async function POST(request) {
         email,
         couponCode,
         user: sessionUserId,
+        capi: readMetaIdentifiers(request, body),
       });
     } catch (err) {
       // Don't block checkout: the browser path still works, this only costs

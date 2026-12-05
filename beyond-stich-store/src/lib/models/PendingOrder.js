@@ -23,6 +23,16 @@ const PendingOrderSchema = new mongoose.Schema(
     // Set once an Order has been created from this, so the browser and the
     // webhook can't both create one.
     consumed: { type: Boolean, default: false },
+
+    // Meta click identifiers, captured in the browser when the Razorpay
+    // order was created. The webhook runs with no browser attached, so
+    // without these a closed-tab purchase would reach Meta unattributed.
+    capi: {
+      fbp: { type: String, default: '' },
+      fbc: { type: String, default: '' },
+      clientIp: { type: String, default: '' },
+      userAgent: { type: String, default: '' },
+    },
   },
   { timestamps: true }
 );

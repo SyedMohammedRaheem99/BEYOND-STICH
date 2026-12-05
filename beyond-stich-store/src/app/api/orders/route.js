@@ -7,6 +7,7 @@ import User from '@/lib/models/User';
 import Coupon from '@/lib/models/Coupon';
 import { sendOrderConfirmation, sendNewOrderAlert } from '@/lib/email';
 import { validateDeliverable } from '@/lib/serviceability';
+import { sendPurchaseToMeta, readMetaIdentifiers } from '@/lib/metaCapi';
 import {
   MAX_ITEMS,
   OrderError,
@@ -171,6 +172,7 @@ export async function POST(request) {
         // "online" order was recorded as paid without a rupee changing hands.
         paymentStatus: 'pending',
         orderStatus: 'placed',
+        capi: readMetaIdentifiers(request, body),
       });
     } catch (err) {
       // Don't strand the reserved stock if the order write fails.
@@ -202,6 +204,14 @@ export async function POST(request) {
     }
     // Tell the owner an order arrived; otherwise they only find out by
     // opening the admin panel and looking.
+    // COD has no gateway step, so the sale is complete at creation. Prepaid
+    // orders are sent from the Razorpay verify handler and the webhook
+    // instead; sendPurchaseToMeta refuses anything not yet paid, so calling
+    // it here for an online order is a no-op rather than a wrong conversion.
+    if (order.paymentMethod === 'cod') {
+      after(() => sendPurchaseToMeta(order.orderNumber, { reason: 'cod-created' }));
+    }
+
     after(() =>
       sendNewOrderAlert(order).catch((err) =>
         console.error('[orders] admin alert failed', order.orderNumber, err)

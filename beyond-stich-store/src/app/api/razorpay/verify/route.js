@@ -1,6 +1,7 @@
 import { NextResponse, after } from 'next/server';
 import crypto from 'node:crypto';
 import connectDB from '@/lib/mongodb';
+import { sendPurchaseToMeta } from '@/lib/metaCapi';
 import Order from '@/lib/models/Order';
 import Coupon from '@/lib/models/Coupon';
 import PendingOrder from '@/lib/models/PendingOrder';
@@ -195,6 +196,11 @@ export async function POST(request) {
     // customer who has already paid, but log failures: a silently broken
     // transport means no confirmations at all.
     if (order.email) {
+      // The payment signature has been verified and the order marked paid,
+      // so this is a real sale. The webhook may also fire for the same
+      // order; the claim inside sendPurchaseToMeta means only one wins.
+      after(() => sendPurchaseToMeta(order.orderNumber, { reason: 'verify' }));
+
       after(() =>
         sendOrderConfirmation(order).catch((err) =>
           console.error('[razorpay/verify] confirmation email failed', order.orderNumber, err)

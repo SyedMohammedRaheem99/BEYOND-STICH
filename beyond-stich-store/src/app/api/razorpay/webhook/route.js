@@ -1,6 +1,7 @@
 import { NextResponse, after } from 'next/server';
 import crypto from 'node:crypto';
 import connectDB from '@/lib/mongodb';
+import { sendPurchaseToMeta } from '@/lib/metaCapi';
 import Order from '@/lib/models/Order';
 import Coupon from '@/lib/models/Coupon';
 import PendingOrder from '@/lib/models/PendingOrder';
@@ -73,8 +74,15 @@ export async function POST(request) {
     // If the browser already completed this, we're done. Checking the Order
     // collection directly (not just the pending flag) means a retry after a
     // successful run can't duplicate anything.
-    const existing = await Order.findOne({ razorpayOrderId }).select('_id').lean();
+    const existing = await Order.findOne({ razorpayOrderId })
+      .select('_id orderNumber')
+      .lean();
     if (existing) {
+      // The browser's verify call got here first. Still attempt the Meta
+      // send: its own verify-path attempt may have failed, and the claim
+      // makes a second successful send impossible. Without this the webhook
+      // would only ever cover orders it created itself.
+      await sendPurchaseToMeta(existing.orderNumber, { reason: 'webhook-existing' });
       return NextResponse.json({ ok: true, note: 'order already exists' });
     }
 
@@ -144,6 +152,9 @@ export async function POST(request) {
         razorpayOrderId,
         paymentStatus: 'paid',
         orderStatus: 'placed',
+        // Captured in the browser when the Razorpay order was created —
+        // the only place these exist, and this request has no browser.
+        capi: pending.capi || {},
       });
     } catch (err) {
       await releaseStock(pricedItems);
@@ -157,6 +168,10 @@ export async function POST(request) {
     }
 
     if (order.email) {
+      // The case this webhook exists for: the customer paid and never came
+      // back, so no browser event will ever fire for this sale.
+      after(() => sendPurchaseToMeta(order.orderNumber, { reason: 'webhook-created' }));
+
       after(() =>
         sendOrderConfirmation(order).catch((e) =>
           console.error('[razorpay/webhook] confirmation email failed', order.orderNumber, e)
