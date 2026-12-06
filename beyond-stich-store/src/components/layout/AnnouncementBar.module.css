@@ -15,6 +15,14 @@
   /* Paired with the `collapsing-announce` rule in globals.css. */
   transition: transform var(--duration-normal) var(--ease-out);
   will-change: transform;
+  /* Decorative: two stars and a rotating line of promo text, no links, no
+     buttons. It was nonetheless a full-width fixed strip with
+     `pointer-events: auto`, so it swallowed taps aimed at whatever sat
+     beneath it. Caught by an automated tap on a product card that the bar
+     was overlapping: the tap hit the bar and the card never opened.
+     Nothing in here is clickable, so nothing is lost by making it
+     transparent to input. */
+  pointer-events: none;
 }
 
 .track {
