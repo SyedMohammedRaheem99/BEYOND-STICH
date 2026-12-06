@@ -11,7 +11,25 @@
   height: var(--nav-height);
   background: transparent;
   transition: background var(--duration-normal) var(--ease-out),
-              backdrop-filter var(--duration-normal) var(--ease-out);
+              backdrop-filter var(--duration-normal) var(--ease-out),
+              top var(--duration-normal) var(--ease-out),
+              height var(--duration-normal) var(--ease-out);
+}
+
+/* Mobile: once scrolling starts the announcement bar slides away, so the
+   navbar takes its place and shrinks. 92px of fixed header becomes 48px —
+   44px handed straight back to the product on a 664px screen.
+   <main> keeps reserving the full --header-height, so nothing reflows. */
+@media (max-width: 768px) {
+  :global(html[data-scrolled='1']) .navbar,
+  :global(html[data-scrolled='1']) .navbar.scrolled {
+    top: 0;
+    height: 48px;
+  }
+
+  :global(html[data-scrolled='1']) .navInner {
+    height: 48px;
+  }
 }
 
 .navbar.scrolled {

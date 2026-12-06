@@ -12,6 +12,8 @@ import AnnouncementBar from '@/components/layout/AnnouncementBar';
 import WhatsAppWidget from '@/components/ui/WhatsAppWidget';
 import CustomCursor from '@/components/ui/CustomCursor';
 import StoreHydration from '@/components/layout/StoreHydration';
+import ScrollReset from '@/components/layout/ScrollReset';
+import ScrollState from '@/components/layout/ScrollState';
 
 export default function ClientLayout({ children, segments = [] }) {
   useEffect(() => {
@@ -27,6 +29,12 @@ export default function ClientLayout({ children, segments = [] }) {
     <MotionConfig reducedMotion="user">
       <SessionProvider>
         <StoreHydration />
+        {/* Both render nothing. ScrollReset puts each forward navigation at
+            the top of the new page before its loading state paints;
+            ScrollState lets the mobile header collapse once scrolling
+            begins. See each file for the measurements behind them. */}
+        <ScrollReset />
+        <ScrollState />
         {/* useSearchParams needs a Suspense boundary in the App Router. */}
         <Suspense fallback={null}>
           {/* No manual page_view: GTM fires it from a History Change

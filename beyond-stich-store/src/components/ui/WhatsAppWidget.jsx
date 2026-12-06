@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { BRAND } from '@/lib/constants';
 import styles from './WhatsAppWidget.module.css';
 
@@ -9,13 +10,25 @@ import styles from './WhatsAppWidget.module.css';
 // widget rather than a real channel, and cost two taps to do one thing.
 // The floating button carries the official WhatsApp glyph, so the brand is
 // already legible without any of that dressing.
+// A chat escape hatch beside the pay button is a distraction at the worst
+// possible moment, at every screen size.
+//
+// The product page is handled in CSS instead (`whatsapp-fab` in globals.css):
+// there the circle is only a problem on a phone, where it landed on the
+// model's shoulder and again on the size grid. A 1440px screen has room for
+// both, so desktop keeps it.
+const HIDDEN_ON = ['/checkout'];
+
 export default function WhatsAppWidget() {
+  const pathname = usePathname();
+  if (HIDDEN_ON.some((prefix) => pathname.startsWith(prefix))) return null;
+
   const message = encodeURIComponent(
     'Hi Beyond Stich team, I have a question about my order / products.'
   );
 
   return (
-    <div className={styles.whatsappWrapper}>
+    <div className={`${styles.whatsappWrapper} whatsapp-fab`}>
       <a
         href={`https://wa.me/${BRAND.phoneE164}?text=${message}`}
         target="_blank"

@@ -12,6 +12,9 @@
   background: var(--color-text-primary);
   color: var(--color-bg);
   padding: 0 var(--space-4);
+  /* Paired with the `collapsing-announce` rule in globals.css. */
+  transition: transform var(--duration-normal) var(--ease-out);
+  will-change: transform;
 }
 
 .track {

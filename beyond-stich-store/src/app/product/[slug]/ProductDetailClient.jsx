@@ -33,7 +33,8 @@ export default function ProductDetailClient({ product, relatedProducts, initialR
   const [deliveryLoading, setDeliveryLoading] = useState(false);
   const [added, setAdded] = useState(false);
 
-  const { addItem } = useCartStore();
+  const { addItem, items: cartItems, openCart } = useCartStore();
+  const cartCount = cartItems.reduce((n, i) => n + i.quantity, 0);
   const { items: wishlistItems, addToWishlist, removeFromWishlist } = useWishlistStore();
 
   const accentColor = getSegmentAccent(product.segment);
@@ -140,7 +141,19 @@ export default function ProductDetailClient({ product, relatedProducts, initialR
   }, [product.slug]);
 
   return (
-    <div className={styles.pdp}>
+    // `is-pdp` is a plain global class, not a module one: globals.css uses it
+    // to drop <main>'s bottom padding here, because this page supplies its own
+    // fixed bar instead of the tab bar.
+    <div className={`${styles.pdp} is-pdp`}>
+      {/* Mobile gets one back link instead of the four-level trail — see
+          .breadcrumbBack for why. */}
+      <Link
+        href={`/segment/${product.segment.toLowerCase()}`}
+        className={`${styles.breadcrumbBack} container`}
+      >
+        ← {product.segment}
+      </Link>
+
       {/* Breadcrumb */}
       <div className={`${styles.breadcrumb} container`}>
         <Link href="/">HOME</Link>
@@ -165,15 +178,32 @@ export default function ProductDetailClient({ product, relatedProducts, initialR
             {/* Header */}
             <div>
               <div className={styles.segmentRow}>
-                <span className={styles.segmentBadge} style={{ color: accentColor }}>
-                  {product.segment}
+                <span className={styles.segmentMeta}>
+                  <span className={styles.segmentBadge} style={{ color: accentColor }}>
+                    {product.segment}
+                  </span>
+                  {/* fitType no longer defaults to 'Oversized' — a hoodie or
+                      a cap has no such attribute — so it can legitimately be
+                      empty, and an unguarded render left a stray element. */}
+                  {product.fitType && (
+                    <span className={styles.fitType}>{product.fitType}</span>
+                  )}
                 </span>
-                {/* fitType no longer defaults to 'Oversized' — a hoodie or
-                    a cap has no such attribute — so it can legitimately be
-                    empty, and an unguarded render left a stray element. */}
-                {product.fitType && (
-                  <span className={styles.fitType}>{product.fitType}</span>
-                )}
+                {/* The heart used to live in .actions beside ADD TO BAG. On a
+                    phone the add-to-cart button is hidden (the fixed buy bar
+                    replaces it), which left the heart alone on a full-width
+                    52px row doing nothing for 60px of screen. Up here it is
+                    where people look for it and costs no extra height. */}
+                <button
+                  className={styles.wishlistBtn}
+                  onClick={handleWishlist}
+                  aria-label={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
+                  aria-pressed={isWishlisted}
+                >
+                  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill={isWishlisted ? accentColor : 'none'} stroke={isWishlisted ? accentColor : 'currentColor'} strokeWidth="2">
+                    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                  </svg>
+                </button>
               </div>
               <h1 className={styles.title}>{product.name}</h1>
               <div className={styles.priceRow}>
@@ -187,6 +217,25 @@ export default function ProductDetailClient({ product, relatedProducts, initialR
               </div>
             </div>
 
+            {/* Trust strip. Cash on delivery leads deliberately: it is the
+                single biggest objection for a brand the customer has never
+                heard of, and it was previously buried below the size grid
+                and the pincode form where nobody on a phone reached it. */}
+            <div className={styles.trustStrip}>
+              <span className={styles.trustChip}>
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M20 6L9 17l-5-5" /></svg>
+                Cash on Delivery available
+              </span>
+              <Link href="/returns" className={styles.trustChip}>
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M20 6L9 17l-5-5" /></svg>
+                7-day returns
+              </Link>
+              <span className={styles.trustChip}>
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M20 6L9 17l-5-5" /></svg>
+                Free shipping
+              </span>
+            </div>
+
             {/* Social proof */}
             {reviewData.count > 0 && (
               <div className={styles.socialProof}>
@@ -197,8 +246,10 @@ export default function ProductDetailClient({ product, relatedProducts, initialR
               </div>
             )}
 
-            {/* Color selection */}
-            {product.colors?.length > 0 && (
+            {/* Color selection. Only when there is an actual choice to make —
+                a single-swatch "COLOR / Black" block spent ~100px of a phone
+                screen letting the customer pick the only option there is. */}
+            {product.colors?.length > 1 && (
               <div className={styles.colorSection}>
                 <div className={styles.colorHeader}>
                   <h2>COLOR</h2>
@@ -298,16 +349,6 @@ export default function ProductDetailClient({ product, relatedProducts, initialR
                       ? 'SOLD OUT — GET RESTOCK ALERT'
                       : `ADD TO BAG — ₹${product.price}`}
               </button>
-              <button
-                className={styles.wishlistBtn}
-                onClick={handleWishlist}
-                aria-label={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
-                aria-pressed={isWishlisted}
-              >
-                <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill={isWishlisted ? accentColor : 'none'} stroke={isWishlisted ? accentColor : 'currentColor'} strokeWidth="2">
-                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                </svg>
-              </button>
             </div>
 
             {/* Estimated delivery — always visible */}
@@ -315,6 +356,10 @@ export default function ProductDetailClient({ product, relatedProducts, initialR
               display: 'flex',
               alignItems: 'center',
               gap: '10px',
+              // The wishlist row used to sit between this and the size grid
+              // and supplied the gap; it has moved up beside the segment
+              // badge, so this card now has to space itself.
+              marginTop: 'var(--space-6)',
               padding: '12px 16px',
               background: 'var(--color-bg-card)',
               border: '1px solid var(--color-border)',
@@ -335,11 +380,6 @@ export default function ProductDetailClient({ product, relatedProducts, initialR
                     until then this prompts for one. */}
                 <span style={{ color: delivery?.ok ? 'var(--color-success)' : 'var(--color-text-primary)', fontWeight: 700, fontFamily: 'var(--font-display)', letterSpacing: '0.04em' }}>
                   {delivery?.ok ? delivery.msg.toUpperCase() : 'CHECK DELIVERY TO YOUR AREA'}
-                </span>
-                <span style={{ color: 'var(--color-text-muted)', display: 'block', fontSize: 'var(--text-2xs)', marginTop: '2px' }}>
-                  {product.price >= SHIPPING.FREE_THRESHOLD
-                    ? 'FREE SHIPPING'
-                    : `Free shipping on orders above ₹${SHIPPING.FREE_THRESHOLD}`}
                 </span>
               </div>
             </div>
@@ -381,24 +421,6 @@ export default function ProductDetailClient({ product, relatedProducts, initialR
                 </p>
               )}
             </form>
-
-            {/* Trust row */}
-            <div className={styles.trustRow}>
-              <span className={styles.trustItem}>
-                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-                Secure checkout
-              </span>
-              {/* Linked, not plain text: for an unknown brand taking COD the
-                  returns policy is the thing customers check before buying. */}
-              <Link href="/returns" className={styles.trustItem}>
-                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" /></svg>
-                7-day easy returns
-              </Link>
-              <span className={styles.trustItem}>
-                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 6L9 17l-5-5" /></svg>
-                Cash on delivery
-              </span>
-            </div>
 
             {/* Details.
                 Every block here is product data now. "MATERIAL & BUILD"
@@ -458,9 +480,14 @@ export default function ProductDetailClient({ product, relatedProducts, initialR
                 <p>
                   {/* Reflects the PIN code the customer actually checked,
                       rather than asserting a delivery window for everyone. */}
+                  {/* SHIPPING.FREE_THRESHOLD is 0 — shipping is free on every
+                      order — so the old template rendered the literal
+                      "Free shipping on orders above ₹0." on every product. */}
                   {delivery?.ok
                     ? `${delivery.msg} to ${pincode}.`
-                    : `Free shipping on orders above ₹${SHIPPING.FREE_THRESHOLD}.`}
+                    : SHIPPING.FREE_THRESHOLD > 0
+                      ? `Free shipping on orders above ₹${SHIPPING.FREE_THRESHOLD}.`
+                      : 'Free shipping on every order.'}
                   {' '}Dispatched within 24 hours.
                 </p>
               </div>
@@ -507,7 +534,8 @@ export default function ProductDetailClient({ product, relatedProducts, initialR
         selectedSize={selectedSize}
       />
 
-      {/* Sticky mobile add-to-cart */}
+      {/* Sticky mobile add-to-cart. This is the only fixed bar on a product
+          page now — the tab bar hides here — so it carries the cart too. */}
       <div className={styles.stickyBar}>
         <div className={styles.stickyInfo}>
           <span className={styles.stickyPrice}>₹{product.price}</span>
@@ -529,6 +557,19 @@ export default function ProductDetailClient({ product, relatedProducts, initialR
             : selectedSizeStock <= 0
               ? 'SOLD OUT'
               : 'ADD TO BAG'}
+        </button>
+        <button
+          type="button"
+          className={styles.stickyCart}
+          onClick={openCart}
+          aria-label={`Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`}
+        >
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <path d="M16 10a4 4 0 0 1-8 0" />
+          </svg>
+          {cartCount > 0 && <span className={styles.stickyCartBadge}>{cartCount}</span>}
         </button>
       </div>
     </div>

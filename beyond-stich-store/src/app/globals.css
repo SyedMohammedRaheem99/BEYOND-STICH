@@ -206,13 +206,42 @@
   .app-main {
     padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px));
   }
+
+  /* A product page hides the tab bar and supplies its own fixed buy bar, and
+     .pdp already reserves room for that. Without this the two reservations
+     stacked and left a dead 60px strip under the reviews. */
+  .app-main:has(.is-pdp) {
+    padding-bottom: 0;
+  }
+
+  /* The WhatsApp circle sat on the model's shoulder and again over the size
+     grid — on the one screen where the product has no room to spare. Support
+     is still in the footer and at /contact. Desktop keeps the button. */
+  body:has(.is-pdp) .whatsapp-fab {
+    display: none;
+  }
 }
 
 /* --- Base Styles --- */
 html {
-  scroll-behavior: smooth;
+  /* `scroll-behavior: smooth` used to live here and was actively harmful.
+     The App Router scrolls to the top of each new route *after* the segment
+     commits, and a global smooth behaviour turned that into an animation —
+     measured at ~1.5s crawling 7,000px up a product page while the customer
+     waited. Opting in per-anchor is the correct granularity; a page
+     transition is not an anchor jump. */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* The header is fixed, so anything scrolled to the "top" of the document
+     lands *behind* it. This offsets every scroll target — router navigation
+     and in-page anchors alike — by the header's height. Without it a product
+     page settled at scrollY 92 with its breadcrumb hidden under the navbar. */
+  scroll-padding-top: var(--header-height);
+}
+
+/* Opt in to smooth scrolling only where it is actually an in-page jump. */
+.smooth-scroll-target {
+  scroll-behavior: smooth;
 }
 
 body {
@@ -450,6 +479,18 @@ select:focus {
     --text-hero: clamp(2.5rem, 10vw, 5rem);
   }
 
+  /* Once scrolling starts, the promo bar has been read and the full-size
+     logo is no longer doing any work — together they were holding 92px of a
+     664px phone screen permanently. Collapsing them to 48px gives 44px back
+     to the product.
+
+     Deliberately NOT done by shrinking --announce-height / --nav-height:
+     <main> reserves its top padding from those, so changing them would pull
+     the whole document up by 44px mid-scroll and the page would jump under
+     the customer's thumb. The bars move; the space they reserved does not. */
+  html[data-scrolled='1'] .collapsing-announce {
+    transform: translateY(-100%);
+  }
 }
 
 @media (max-width: 480px) {

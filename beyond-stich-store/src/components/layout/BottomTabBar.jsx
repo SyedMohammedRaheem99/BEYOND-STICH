@@ -57,6 +57,12 @@ export default function BottomTabBar() {
   const { items, openCart } = useCartStore();
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
+  // A product page supplies its own fixed bar (price + ADD TO BAG + cart).
+  // Showing both stacked them into 136px of a 664px phone screen, and the
+  // customer who is looking at a product wants to buy it, not navigate away.
+  // The cart lives in that bar instead, and Home/Shop are one back-swipe off.
+  if (pathname.startsWith('/product/')) return null;
+
   const isHome = pathname === '/';
   const isShop = pathname === '/shop' || pathname.startsWith('/segment/');
   const isAccount = pathname.startsWith('/account') || pathname === '/login';

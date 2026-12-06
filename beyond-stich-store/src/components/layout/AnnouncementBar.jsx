@@ -31,7 +31,15 @@ export default function AnnouncementBar() {
   }, []);
 
   return (
-    <div className={styles.bar} role="status" aria-live="polite">
+    // `collapsing-announce` is global (globals.css): below 768px the bar
+    // slides out of the way once scrolling starts, handing 32px back to the
+    // product. The space it reserved in <main> stays put, so the page does
+    // not jump under the customer's thumb.
+    <div
+      className={`${styles.bar} collapsing-announce`}
+      role="status"
+      aria-live="polite"
+    >
       <span className={styles.static}>★</span>
       <div className={styles.track}>
         <AnimatePresence mode="wait">
